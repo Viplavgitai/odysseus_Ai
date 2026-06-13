@@ -2100,7 +2100,6 @@ def setup_shell_routes() -> APIRouter:
             ],
         }
 
-    @router.post("/api/cookbook/llama-cpp/add-to-path")
     @router.post("/api/cookbook/llama-cpp/add-tools-to-path")
     async def llama_cpp_add_to_path(request: Request):
         """Permanently add known tool directories to the current user's PATH.
@@ -2121,11 +2120,11 @@ def setup_shell_routes() -> APIRouter:
         if host:
             raise HTTPException(
                 400,
-                "add-to-path is only supported for local Windows. "
+                "add-tools-to-path is only supported for local Windows. "
                 "On a remote server, add tool directories to PATH manually via System Properties > Environment Variables.",
             )
         if not IS_WINDOWS:
-            raise HTTPException(400, "add-to-path is only supported on Windows.")
+            raise HTTPException(400, "add-tools-to-path is only supported on Windows.")
 
         requested = body.get("tools")
         if isinstance(requested, str):

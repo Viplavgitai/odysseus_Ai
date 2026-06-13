@@ -673,7 +673,7 @@ def test_prereq_check_prebuilt_does_not_require_cmake(monkeypatch):
 def test_add_to_path_rejects_remote_host():
     with _shell_client() as client:
         res = client.post(
-            "/api/cookbook/llama-cpp/add-to-path",
+            "/api/cookbook/llama-cpp/add-tools-to-path",
             json={"remote_host": "myserver.local"},
         )
     assert res.status_code == 400

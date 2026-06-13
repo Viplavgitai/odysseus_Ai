@@ -1390,7 +1390,7 @@ function _wireTabEvents(body) {
 
       let addData;
       try {
-        const res = await fetch('/api/cookbook/llama-cpp/add-to-path', {
+        const res = await fetch('/api/cookbook/llama-cpp/add-tools-to-path', {
           method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ remote_host: host || undefined, tools: toolsToAdd }),
