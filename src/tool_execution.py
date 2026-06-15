@@ -326,9 +326,29 @@ _MCP_TOOL_MAP = {
 
 
 def _parse_generate_image(content: str) -> Dict:
+    # Native tool-callers (supports_tools=True endpoints) deliver args as a JSON
+    # object string (function_call_to_tool_block's default serialization) and may
+    # include `model` (enum-constrained to installed models). Fenced/local callers
+    # deliver the positional text form: line 1 = prompt, line 2 = size, line 3 =
+    # quality — NO model line (the fenced prompt tells them not to name a model;
+    # the server auto-selects). Accept JSON first, else positional. A stray size
+    # token never lands in `model` this way, so a dropped line can't shift fields.
+    stripped = content.strip()
+    if stripped.startswith("{"):
+        try:
+            obj = json.loads(stripped)
+            if isinstance(obj, dict) and obj.get("prompt"):
+                args = {"prompt": str(obj["prompt"]).strip()}
+                for key in ("model", "size", "quality"):
+                    val = obj.get(key)
+                    if val:
+                        args[key] = str(val).strip()
+                return args
+        except (ValueError, TypeError):
+            pass
     lines = content.strip().split("\n")
     args = {"prompt": lines[0].strip() if lines else ""}
-    for i, key in enumerate(["model", "size", "quality"], 1):
+    for i, key in enumerate(["size", "quality"], 1):
         if len(lines) > i and lines[i].strip():
             args[key] = lines[i].strip()
     return args
@@ -382,6 +402,7 @@ async def _call_mcp_tool(
     tool: str,
     content: str,
     progress_cb: Optional[Callable[[Dict], Awaitable[None]]] = None,
+    owner: Optional[str] = None,
 ) -> Dict:
     """Route a legacy tool call through the MCP manager, with direct fallbacks."""
     mcp = get_mcp_manager()
@@ -391,6 +412,14 @@ async def _call_mcp_tool(
     server_id, tool_name = _MCP_TOOL_MAP[tool]
     qualified = f"mcp__{server_id}__{tool_name}"
     args = _build_mcp_args(tool, content)
+    # Inject the TRUSTED, server-side owner for owner-scoped MCP tools. The image
+    # generator must resolve the *caller's* endpoints (not whichever endpoint
+    # happens to resolve first) and tag the gallery row with the owner. This is
+    # set here — after arg parsing, never in the tool schema — so the model can't
+    # control or spoof it (a model-supplied "_owner" is dropped by _build_mcp_args
+    # and overwritten here).
+    if owner and tool == "generate_image":
+        args = {**args, "_owner": owner}
     result = await mcp.call_tool(qualified, args)
 
     # If MCP server not connected, try direct fallback
@@ -730,7 +759,7 @@ async def _execute_tool_block_impl(
     if tool in _MCP_TOOL_MAP:
         first_line = content.split(chr(10))[0][:80]
         desc = f"{tool}: {first_line}"
-        result = await _call_mcp_tool(tool, content, progress_cb=progress_cb)
+        result = await _call_mcp_tool(tool, content, progress_cb=progress_cb, owner=owner)
     elif tool in ("grep", "glob", "ls", "get_workspace"):
         # Code-navigation tools — no MCP server; run the direct implementation.
         first_line = content.split(chr(10))[0][:80]
