@@ -84,6 +84,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         if is_https:
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
+        ancestors = "'self' https://huggingface.co https://*.hf.space" if (os.environ.get("SPACE_ID") or os.environ.get("ALLOW_FRAMING") == "true") else "'none'"
+
         if is_report:
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
@@ -92,7 +94,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 "font-src 'self'; "
                 "img-src 'self' data: blob: https:; "
                 "connect-src 'self'; "
-                "frame-ancestors 'none'"
+                f"frame-ancestors {ancestors}"
             )
         elif is_tool_render:
             # Tool iframe content: skip all framing headers — the iframe's
@@ -106,7 +108,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 "frame-ancestors 'self'"
             )
         else:
-            response.headers["X-Frame-Options"] = "DENY"
+            if not (os.environ.get("SPACE_ID") or os.environ.get("ALLOW_FRAMING") == "true"):
+                response.headers["X-Frame-Options"] = "DENY"
             # NOTE: `style-src 'unsafe-inline'` is intentionally retained.
             # `static/index.html` and `static/login.html` ship inline <style>
             # blocks, and several JS modules build runtime `style=""` attrs.
@@ -122,6 +125,6 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 "media-src 'self' blob:; "
                 "connect-src 'self'; "
                 "frame-src 'self'; "
-                "frame-ancestors 'none'"
+                f"frame-ancestors {ancestors}"
             )
         return response
